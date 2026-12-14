@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 
 <body>
@@ -55,6 +56,9 @@
             <input type="text" class="search-input" id="search-devis" placeholder="Rechercher un devis, client..."
               oninput="renderTable()" />
           </div>
+          <button class="btn btn-ghost" onclick="exporterListePDF()" title="Exporter un récapitulatif PDF de la liste affichée">
+            <i class="ti ti-file-type-pdf"></i> Export PDF
+          </button>
           <a href="devis.html" class="btn btn-primary">
             <i class="ti ti-plus"></i> Nouveau devis
           </a>
@@ -141,6 +145,7 @@
   <script>
     let currentFilter = '';
     let currentSort = { key: 'date', dir: -1 };
+    let lastRenderedList = [];
 
     document.addEventListener('DOMContentLoaded', async () => {
       await renderStats();
@@ -197,6 +202,8 @@
         if (typeof va === 'number') return (va - vb) * currentSort.dir;
         return String(va).localeCompare(String(vb)) * currentSort.dir;
       });
+
+      lastRenderedList = list;
 
       // Footer totals
       document.getElementById('count-shown').textContent = list.length;
@@ -290,6 +297,153 @@
       toast('Génération du PDF...', 'info');
       window.open(`voir.html?id=${id}&action=pdf`, '_blank');
       closeAllDropdowns();
+    }
+
+    async function exporterListePDF() {
+      if (!lastRenderedList.length) {
+        toast('Aucun devis à exporter', 'info');
+        return;
+      }
+
+      toast('Génération du récapitulatif PDF...', 'info');
+
+      try {
+        const [allFactures, allChantiers] = await Promise.all([
+          DB.getFactures(),
+          DB.getChantiers()
+        ]);
+
+        const chantierMap = {};
+        (allChantiers || []).forEach(c => { chantierMap[c.id] = c.nom; });
+
+        const facturesByDevis = {};
+        (allFactures || []).forEach(f => {
+          if (!f.devis_id) return;
+          if (!facturesByDevis[f.devis_id]) facturesByDevis[f.devis_id] = [];
+          facturesByDevis[f.devis_id].push(f);
+        });
+
+        const now = new Date();
+        const dateExport = now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+        let totalDevisHT = 0;
+        let totalFactureHT = 0;
+        let totalPayeHT = 0;
+
+        const rowsHtml = lastRenderedList.map(d => {
+          const mtHT = Number(d.montant_ht || 0);
+          totalDevisHT += mtHT;
+
+          const linked = facturesByDevis[d.id] || [];
+          let factureDevisHT = 0;
+          const facturesInfo = linked.map(f => {
+            const fHT = Number(f.montant_ht !== undefined ? f.montant_ht : (f.montant || 0));
+            factureDevisHT += fHT;
+            totalFactureHT += fHT;
+            if (f.statut === 'Payé') totalPayeHT += fHT;
+            const isPaye = f.statut === 'Payé';
+            const badgeColor = isPaye ? '#15803d;background:#dcfce7' : (f.statut === 'Payé en partie' ? '#b45309;background:#fef3c7' : '#b91c1c;background:#fee2e2');
+            return `<div style="margin-bottom:3px;line-height:1.35;">
+              <strong>${escHtml(f.numero || '-')}</strong> (${escHtml(f.type || 'Facture')}) : ${fmt(fHT)}
+              <span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:8.5px;font-weight:600;color:${badgeColor};">${escHtml(f.statut || 'En attente')}</span>
+            </div>`;
+          }).join('');
+
+          const resteAFacturer = Math.max(0, mtHT - factureDevisHT);
+          const chantierNom = d.chantier_id && chantierMap[d.chantier_id] ? chantierMap[d.chantier_id] : '';
+          const clientNom = d.client_societe || d.client || '—';
+
+          let statutStyle = 'background:#f1f5f9;color:#334155;';
+          if (d.statut === 'Accepté') statutStyle = 'background:#dcfce7;color:#15803d;';
+          else if (d.statut === 'Payé') statutStyle = 'background:#dbeafe;color:#1d4ed8;';
+          else if (d.statut === 'Envoyé') statutStyle = 'background:#fef3c7;color:#b45309;';
+          else if (d.statut === 'Rejeté' || d.statut === 'Annulé') statutStyle = 'background:#fee2e2;color:#b91c1c;';
+
+          return `<tr style="page-break-inside:avoid;">
+            <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;white-space:nowrap;">
+              <strong style="color:#0f172a;">${escHtml(d.numero || '-')}</strong>
+              <div style="font-size:9px;color:#64748b;">${fmtDate(d.date)}</div>
+            </td>
+            <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;">
+              <strong style="color:#0f172a;">${escHtml(clientNom)}</strong>
+              ${chantierNom ? `<div style="font-size:9.5px;color:#961414;font-weight:600;">Chantier : ${escHtml(chantierNom)}</div>` : ''}
+              ${d.objet ? `<div style="font-size:9.5px;color:#475569;margin-top:2px;">${escHtml(d.objet)}</div>` : ''}
+            </td>
+            <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;font-weight:600;">
+              ${fmt(mtHT)}
+            </td>
+            <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:center;white-space:nowrap;">
+              <span style="display:inline-block;padding:2px 7px;border-radius:10px;font-size:9px;font-weight:600;${statutStyle}">${escHtml(d.statut || 'Créé')}</span>
+            </td>
+            <td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;font-size:9.5px;">
+              ${facturesInfo || '<span style="color:#94a3b8;">Aucune facture liée</span>'}
+              ${(d.statut === 'Accepté' && resteAFacturer > 0.01) ? `<div style="font-size:9px;color:#b45309;margin-top:2px;">Reste à facturer : <strong>${fmt(resteAFacturer)}</strong></div>` : ''}
+            </td>
+          </tr>`;
+        }).join('');
+
+        const container = document.createElement('div');
+        container.style.cssText = 'font-family:Inter,Arial,sans-serif;color:#1e293b;padding:16px;background:#fff;font-size:10.5px;';
+        container.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #961414;padding-bottom:10px;margin-bottom:12px;">
+            <div>
+              <div style="font-size:16px;font-weight:700;color:#0F1820;">StarElec — État des Devis & Factures</div>
+              <div style="font-size:10px;color:#64748b;margin-top:2px;">
+                Exporté le ${dateExport}${currentFilter ? ` • Filtre : ${escHtml(currentFilter)}` : ' • Tous les devis'}
+              </div>
+            </div>
+            <div style="text-align:right;font-size:10px;color:#475569;">
+              <div><strong>${lastRenderedList.length}</strong> devis affiché(s)</div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-bottom:14px;">
+            <div style="flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+              <div style="font-size:9px;color:#64748b;text-transform:uppercase;">Total Devis HT</div>
+              <div style="font-size:13px;font-weight:700;color:#0f172a;">${fmt(totalDevisHT)}</div>
+            </div>
+            <div style="flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+              <div style="font-size:9px;color:#64748b;text-transform:uppercase;">Total Facturé HT</div>
+              <div style="font-size:13px;font-weight:700;color:#0f172a;">${fmt(totalFactureHT)}</div>
+            </div>
+            <div style="flex:1;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;">
+              <div style="font-size:9px;color:#15803d;text-transform:uppercase;">Factures Payées HT</div>
+              <div style="font-size:13px;font-weight:700;color:#15803d;">${fmt(totalPayeHT)}</div>
+            </div>
+            <div style="flex:1;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 10px;">
+              <div style="font-size:9px;color:#b91c1c;text-transform:uppercase;">Factures En Attente HT</div>
+              <div style="font-size:13px;font-weight:700;color:#b91c1c;">${fmt(Math.max(0, totalFactureHT - totalPayeHT))}</div>
+            </div>
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;font-size:10px;">
+            <thead>
+              <tr style="background:#0F1820;color:#fff;text-align:left;">
+                <th style="padding:7px 8px;">N° / Date</th>
+                <th style="padding:7px 8px;">Client / Chantier / Objet</th>
+                <th style="padding:7px 8px;text-align:right;">Montant HT</th>
+                <th style="padding:7px 8px;text-align:center;">Statut</th>
+                <th style="padding:7px 8px;">Factures liées & Paiement</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        `;
+
+        const dateFile = now.toISOString().split('T')[0];
+        await html2pdf().set({
+          margin: [0.3, 0.3, 0.3, 0.3],
+          filename: `Startelec-Recap-Devis-${dateFile}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' }
+        }).from(container).save();
+
+        toast('PDF récapitulatif téléchargé', 'success');
+      } catch (e) {
+        console.error('Erreur export PDF liste:', e);
+        toast('Erreur lors de la génération du PDF', 'error');
+      }
     }
 
     function envoyerMail(id) {
