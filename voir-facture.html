@@ -128,6 +128,7 @@
     <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
     <div class="nav-section">Compte</div>
     <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+    <a href="corbeille.html" class="nav-item"><i class="ti ti-trash"></i> Corbeille</a>
     <div class="sidebar-bottom">
       <a href="reglages.html" class="sidebar-user">
         <div class="avatar" id="sidebar-avatar">SE</div>
@@ -195,7 +196,7 @@
 <div class="toast-container" id="toasts"></div>
 <div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
 
-<script src="app.js?v=1.0.7"></script>
+<script src="app.js?v=1.0.8"></script>
 <script>
 let factureId = null;
 let facture   = null;
@@ -593,13 +594,14 @@ function envoyerMail() {
 }
 
 async function supprimerFacture() {
-  if (!confirm(`Supprimer définitivement la facture ${facture?.numero} ?`)) return;
+  const label = facture?.type || 'la facture';
+  if (!confirm(`Êtes-vous sûr de vouloir supprimer ${label.toLowerCase()} ${facture?.numero || ''} ?\n\nElle sera déplacée dans la corbeille et pourra être restaurée si nécessaire.`)) return;
   try {
-    await DB.deleteFacture(factureId);
-    toast('Facture supprimée', 'info');
+    await supprimerVersCorbeille(factureId, 'facture');
+    toast('Document mis dans la corbeille', 'info');
     setTimeout(() => window.location.href = 'factures.html', 800);
   } catch(e) {
-    toast('Erreur lors de la suppression', 'error');
+    toast('Erreur lors de la mise en corbeille', 'error');
   }
 }
 

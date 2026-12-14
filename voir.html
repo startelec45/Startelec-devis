@@ -422,6 +422,7 @@
       <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
       <div class="nav-section">Compte</div>
       <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+      <a href="corbeille.html" class="nav-item"><i class="ti ti-trash"></i> Corbeille</a>
       <div class="sidebar-bottom">
         <a href="reglages.html" class="sidebar-user">
           <div class="avatar" id="sidebar-avatar">SE</div>
@@ -542,7 +543,7 @@
   <div class="toast-container" id="toasts"></div>
   <div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
 
-  <script src="app.js?v=1.0.7"></script>
+  <script src="app.js?v=1.0.8"></script>
   <script>
     let devisId = null;
     let devis = null;
@@ -1026,10 +1027,14 @@
     }
 
     async function supprimerDevis() {
-      if (!confirm(`Supprimer définitivement le devis ${devis?.numero} ?`)) return;
-      await DB.deleteDevis(devisId);
-      toast('Devis supprimé', 'info');
-      setTimeout(() => window.location.href = 'index.html', 800);
+      if (!confirm(`Êtes-vous sûr de vouloir supprimer le devis ${devis?.numero || ''} ?\n\nIl sera déplacé dans la corbeille et pourra être restauré si nécessaire.`)) return;
+      try {
+        await supprimerVersCorbeille(devisId, 'devis');
+        toast('Devis mis dans la corbeille', 'info');
+        setTimeout(() => window.location.href = 'index.html', 800);
+      } catch (e) {
+        toast('Erreur lors de la mise en corbeille', 'error');
+      }
     }
 
     function naviguer(dir) {

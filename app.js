@@ -133,8 +133,8 @@ const DB = {
       const cfg = await this.getConfig();
       const prefix = type === 'facture' ? cfg.devis.prefix_facture
         : type === 'acompte' ? (cfg.devis.prefix_acompte || 'FA')
-        : type === 'situation' ? (cfg.devis.prefix_situation || 'FS')
-        : cfg.devis.prefix_devis;
+          : type === 'situation' ? (cfg.devis.prefix_situation || 'FS')
+            : cfg.devis.prefix_devis;
       const pattern = `${prefix}${annee}/`;
       const table = (type === 'facture' || type === 'acompte' || type === 'situation') ? 'factures' : 'devis';
       const rows = await SB.select(table, `?numero=like.${pattern}*&select=numero`);
@@ -414,6 +414,13 @@ const DB = {
     try {
       return await SB.select('factures', '?order=created_at.desc');
     } catch (e) { return []; }
+  },
+
+  async getFactureById(id) {
+    try {
+      const res = await SB.select('factures', `?id=eq.${id}`);
+      return res[0] || null;
+    } catch (e) { return null; }
   },
 
   async getFacturesByDevis(devis_id) {
@@ -1064,5 +1071,43 @@ async function genererPDF(id) {
   } catch (e) {
     console.error(e);
     toast('Erreur PDF — ' + e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════════
+// CORBEILLE
+// ══════════════════════════════════════════════
+async function supprimerVersCorbeille(id, type) {
+  try {
+    let doc = null;
+    if (type === 'devis') {
+      doc = await DB.getDevisById(id);
+    } else if (type === 'facture') {
+      doc = await DB.getFactureById(id);
+    }
+
+    if (!doc) {
+      throw new Error('Document introuvable');
+    }
+
+    const corbeilleData = {
+      type_document: type,
+      donnees: doc,
+      date_suppression: new Date().toISOString(),
+      utilisateur_id: localStorage.getItem('user_id') || null,
+      original_id: String(id)
+    };
+
+    // Insérer dans la corbeille AVANT de supprimer l'original pour éviter toute perte
+    await SB.insert('corbeille', corbeilleData);
+
+    if (type === 'devis') {
+      await DB.deleteDevis(id);
+    } else if (type === 'facture') {
+      await DB.deleteFacture(id);
+    }
+  } catch (e) {
+    console.error(`Erreur lors de la suppression vers corbeille : ${e}`);
+    throw e;
   }
 }

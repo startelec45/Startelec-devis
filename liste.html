@@ -30,6 +30,7 @@
       <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
       <div class="nav-section">Compte</div>
       <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+      <a href="corbeille.html" class="nav-item"><i class="ti ti-trash"></i> Corbeille</a>
       <div class="sidebar-bottom">
         <a href="reglages.html" class="sidebar-user">
           <div class="avatar">FF</div>
@@ -136,7 +137,7 @@
   <div class="toast-container" id="toasts"></div>
   <div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=1.0.8"></script>
   <script>
     let currentFilter = '';
     let currentSort = { key: 'date', dir: -1 };
@@ -274,10 +275,10 @@
 
     async function supprimerDevis(id) {
       const d = await DB.getDevisById(id);
-      if (!confirm(`Supprimer le devis ${d?.numero} ?`)) return;
-      await DB.deleteDevis(id);
+      if (!confirm(`Êtes-vous sûr de vouloir supprimer le devis ${d?.numero} ?\n\nCette action le déplacera dans la corbeille et pourra être restaurée si nécessaire.`)) return;
+      await supprimerVersCorbeille(id, 'devis');
       await Promise.all([renderStats(), renderTable()]);
-      toast('Devis supprimé', 'info');
+      toast('Devis mis dans la corbeille', 'info');
       closeAllDropdowns();
     }
 

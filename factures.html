@@ -28,6 +28,7 @@
     <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
     <div class="nav-section">Compte</div>
     <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+    <a href="corbeille.html" class="nav-item"><i class="ti ti-trash"></i> Corbeille</a>
     <div class="sidebar-bottom">
       <a href="reglages.html" class="sidebar-user">
         <div class="avatar">FF</div>
@@ -184,7 +185,7 @@
         </div>
         <div class="form-group">
           <label>N°</label>
-          <input type="text" class="form-control" id="mf-numero" readonly />
+          <input type="text" class="form-control" id="mf-numero" />
         </div>
         <div class="form-group">
           <label>Date</label>
@@ -346,7 +347,7 @@
 <div class="toast-container" id="toasts"></div>
 <div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
 
-<script src="app.js?v=1.0.7"></script>
+<script src="app.js?v=1.0.8"></script>
 <script>
 let filterStatut = '';
 let lignesFact   = [];
@@ -981,11 +982,11 @@ async function voirFacture(id) {
 async function supprimerFacture(id) {
   const allFact = await DB.getFactures();
   const f = allFact.find(x=>x.id===id);
-  if (!confirm(`Supprimer la facture ${f?.numero} ?`)) return;
+  if (!confirm(`Êtes-vous sûr de vouloir supprimer la facture ${f?.numero} ?\n\nCette action la déplacera dans la corbeille et pourra être restaurée si nécessaire.`)) return;
   try {
-    await DB.deleteFacture(id);
+    await supprimerVersCorbeille(id, 'facture');
     await renderFactures();
-    toast('Facture supprimée', 'info');
+    toast('Facture mise dans la corbeille', 'info');
     closeAllDropdowns();
   } catch (err) {
     console.error('Erreur suppression facture:', err);

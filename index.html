@@ -91,6 +91,9 @@
       <a href="reglages.html" class="nav-item">
         <i class="ti ti-settings"></i> Réglages
       </a>
+      <a href="corbeille.html" class="nav-item">
+        <i class="ti ti-trash"></i> Corbeille
+      </a>
 
       <div class="sidebar-bottom">
         <a href="reglages.html" class="sidebar-user">
@@ -276,7 +279,7 @@
 
   <div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=1.0.8"></script>
   <script>
     // ── INIT DASHBOARD ──
     document.addEventListener('DOMContentLoaded', () => {
@@ -600,13 +603,16 @@
 
     async function supprimerDevis(id) {
       const d = allDevis.find(x => x.id === id);
-      if (!confirm(`Supprimer le devis ${d?.numero || ''} ?\nCette action est irréversible.`)) return;
+      if (!confirm(`Êtes-vous sûr de vouloir supprimer le devis ${d?.numero || ''} ?\n\nIl sera déplacé dans la corbeille et pourra être restauré si nécessaire.`)) return;
 
-      // Appel async vers Supabase
-      await DB.deleteDevis(id);
-      await renderDashboard();
-      toast('Devis supprimé', 'info');
-      closeAllDropdowns();
+      try {
+        await supprimerVersCorbeille(id, 'devis');
+        await renderDashboard();
+        toast('Devis mis dans la corbeille', 'info');
+        closeAllDropdowns();
+      } catch (e) {
+        toast('Erreur lors de la mise en corbeille', 'error');
+      }
     }
 
     async function creerSimilaire(id) {

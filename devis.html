@@ -33,6 +33,7 @@
       <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
       <div class="nav-section">Compte</div>
       <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+      <a href="corbeille.html" class="nav-item"><i class="ti ti-trash"></i> Corbeille</a>
       <div class="sidebar-bottom">
         <a href="reglages.html" class="sidebar-user">
           <div class="avatar">FF</div>
@@ -158,7 +159,7 @@
               </div>
               <div class="form-group">
                 <label>N° <span class="required">*</span></label>
-                <input type="text" class="form-control" id="f-numero" readonly />
+                <input type="text" class="form-control" id="f-numero" />
               </div>
               <div class="form-group">
                 <label>Date de création <span class="required">*</span></label>
@@ -549,7 +550,7 @@
   <div class="toast-container" id="toasts"></div>
   <div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
 
-  <script src="app.js?v=1.0.7"></script>
+  <script src="app.js?v=1.0.8"></script>
   <script>
     // ══════════════════════════════════════════════
     // ÉTAT
@@ -1992,9 +1993,9 @@
     async function supprimerDevis() {
       if (!devisId) return;
       const d = await DB.getDevisById(devisId);
-      if (!confirm(`Supprimer définitivement le devis ${d?.numero} ?`)) return;
-      await DB.deleteDevis(devisId);
-      toast('Devis supprimé', 'info');
+      if (!confirm(`Êtes-vous sûr de vouloir supprimer le devis ${d?.numero} ?\n\nCette action le déplacera dans la corbeille et pourra être restaurée si nécessaire.`)) return;
+      await supprimerVersCorbeille(devisId, 'devis');
+      toast('Devis mis dans la corbeille', 'info');
       setTimeout(() => window.location.href = 'index.html', 800);
     }
 

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StarElec — Corbeille</title>
+  <link rel="stylesheet" href="style.css?v=1.0.7" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+
+<body>
+  <div class="app-layout">
+
+    <!-- ══ SIDEBAR ══ -->
+    <aside class="sidebar">
+      <a href="index.html" class="sidebar-logo">
+        <img src="assets/logo.png" alt="StarElec" onerror="this.style.display='none'" />
+        <div>
+          <span>StarElec</span>
+          <span class="logo-sub">Devis & Factures</span>
+        </div>
+      </a>
+      <div class="nav-section">Principal</div>
+      <a href="index.html" class="nav-item"><i class="ti ti-layout-dashboard"></i> Dashboard</a>
+      <a href="devis.html" class="nav-item"><i class="ti ti-plus"></i> Nouveau devis</a>
+      <a href="clients.html" class="nav-item"><i class="ti ti-users"></i> Clients</a>
+      <div class="nav-section">Gestion</div>
+      <a href="liste.html" class="nav-item"><i class="ti ti-file-text"></i> Tous les devis</a>
+      <a href="factures.html" class="nav-item"><i class="ti ti-receipt"></i> Factures</a>
+      <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
+      <div class="nav-section">Compte</div>
+      <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+      <a href="corbeille.html" class="nav-item active"><i class="ti ti-trash"></i> Corbeille</a>
+      <div class="sidebar-bottom">
+        <a href="reglages.html" class="sidebar-user">
+          <div class="avatar">FF</div>
+          <div>
+            <div class="sidebar-user-name">Florian Fernandes</div>
+            <div class="sidebar-user-role">StarElec — Orléans</div>
+          </div>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ══ MAIN ══ -->
+    <div class="main-content">
+
+      <!-- Topbar -->
+      <div class="topbar">
+        <div class="topbar-left">
+          <a href="index.html" class="btn btn-ghost btn-sm"><i class="ti ti-arrow-left"></i> Retour</a>
+          <span class="topbar-breadcrumb">Corbeille</span>
+        </div>
+      </div>
+
+      <!-- Contenu -->
+      <div class="page-content">
+        
+        <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h1>Corbeille</h1>
+            <p>Documents supprimés qui peuvent être restaurés</p>
+          </div>
+          <button class="btn btn-ghost btn-sm danger" id="btn-vider-corbeille" onclick="viderCorbeille()" style="display:none;color:var(--rouge);border:1px solid var(--rouge);">
+            <i class="ti ti-trash-x"></i> Vider la corbeille
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-body">
+            <div class="table-responsive" id="corbeille-table">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Numéro</th>
+                    <th>Date suppression</th>
+                    <th>Client</th>
+                    <th>Montant</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="corbeille-body">
+                  <!-- Les éléments seront ajoutés ici dynamiquement -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="empty-state" id="empty-corbeille" style="display: none;">
+          <i class="ti ti-trash" style="font-size: 48px;"></i>
+          <h3>Aucun document dans la corbeille</h3>
+          <p>Les documents supprimés apparaîtront ici.</p>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script src="app.js?v=1.0.8"></script>
+  <script>
+    // Variables globales
+    let corbeilleItems = [];
+
+    async function chargerCorbeille() {
+      try {
+        const corbeilleData = await SB.select('corbeille', '?order=date_suppression.desc');
+        corbeilleItems = corbeilleData || [];
+        afficherCorbeille(corbeilleItems);
+      } catch (e) {
+        console.error('Erreur lors du chargement de la corbeille:', e);
+        toast('Erreur lors du chargement de la corbeille', 'error');
+      }
+    }
+
+    function afficherCorbeille(items) {
+      const tbody = document.getElementById('corbeille-body');
+      const tableWrap = document.getElementById('corbeille-table');
+      const emptyEl = document.getElementById('empty-corbeille');
+      const btnVider = document.getElementById('btn-vider-corbeille');
+
+      if (!items || items.length === 0) {
+        emptyEl.style.display = 'block';
+        tableWrap.style.display = 'none';
+        if (btnVider) btnVider.style.display = 'none';
+        tbody.innerHTML = '';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+      tableWrap.style.display = 'block';
+      if (btnVider) btnVider.style.display = 'inline-flex';
+
+      tbody.innerHTML = items.map(item => {
+        const donnees = item.donnees || {};
+        const numero = donnees.numero || '-';
+        const client = donnees.client_societe || donnees.client || '-';
+        const montantVal = donnees.montant_ht !== undefined ? donnees.montant_ht : donnees.montant;
+        const montant = montantVal !== undefined && montantVal !== null ? formatCurrency(montantVal) : '-';
+        const typeLabel = donnees.type || (item.type_document === 'devis' ? 'Devis' : 'Facture');
+
+        return `
+          <tr>
+            <td><span class="badge badge-${item.type_document === 'devis' ? 'primary' : 'success'}">${escHtml(typeLabel)}</span></td>
+            <td><strong>${escHtml(numero)}</strong></td>
+            <td>${new Date(item.date_suppression).toLocaleDateString('fr-FR')}</td>
+            <td>${escHtml(client)}</td>
+            <td>${montant}</td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" onclick="restaurerItem('${item.id}', '${item.type_document}')">
+                <i class="ti ti-refresh"></i> Restaurer
+              </button>
+              <button class="btn btn-ghost btn-sm danger" onclick="supprimerDefinitivement('${item.id}')" style="color:var(--rouge);">
+                <i class="ti ti-trash"></i> Supprimer
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function restaurerItem(id, type) {
+      if (!confirm('Êtes-vous sûr de vouloir restaurer ce document ?')) return;
+
+      try {
+        const item = corbeilleItems.find(i => i.id === id);
+        if (!item || !item.donnees) {
+          toast('Données invalides pour la restauration', 'error');
+          return;
+        }
+
+        if (type === 'devis') {
+          await SB.insert('devis', item.donnees);
+        } else if (type === 'facture') {
+          await SB.insert('factures', item.donnees);
+          if (item.donnees.devis_id) {
+            const factures = await DB.getFacturesByDevis(item.donnees.devis_id);
+            const total = factures.reduce((s, x) => s + (x.montant_ht || x.montant || 0), 0);
+            await DB.updateDevis(item.donnees.devis_id, { deja_facture: total });
+          }
+        }
+
+        await SB.delete('corbeille', id);
+
+        toast(`${item.donnees.type || item.type_document} restauré`, 'success');
+        await chargerCorbeille();
+      } catch (e) {
+        console.error('Erreur lors de la restauration:', e);
+        toast('Erreur lors de la restauration', 'error');
+      }
+    }
+
+    async function supprimerDefinitivement(id) {
+      const item = corbeilleItems.find(i => i.id === id);
+      const num = item?.donnees?.numero || '';
+      if (!confirm(`Supprimer définitivement ${num || 'ce document'} ?\nCette action est irréversible.`)) return;
+      try {
+        await SB.delete('corbeille', id);
+        toast('Document supprimé définitivement', 'info');
+        await chargerCorbeille();
+      } catch (e) {
+        console.error('Erreur suppression définitive:', e);
+        toast('Erreur lors de la suppression', 'error');
+      }
+    }
+
+    async function viderCorbeille() {
+      if (!corbeilleItems.length) return;
+      if (!confirm(`Vider définitivement toute la corbeille (${corbeilleItems.length} document(s)) ?\nCette action est irréversible.`)) return;
+      try {
+        for (const item of corbeilleItems) {
+          await SB.delete('corbeille', item.id);
+        }
+        toast('Corbeille vidée', 'info');
+        await chargerCorbeille();
+      } catch (e) {
+        console.error('Erreur vidage corbeille:', e);
+        toast('Erreur lors du vidage de la corbeille', 'error');
+      }
+    }
+
+    function formatCurrency(amount) {
+      return new Intl.NumberFormat('fr-FR', {
+        style: 'currency',
+        currency: 'EUR'
+      }).format(amount);
+    }
+
+    // Charger la corbeille au démarrage
+    document.addEventListener('DOMContentLoaded', chargerCorbeille);
+  </script>
+</body>
+
+</html>

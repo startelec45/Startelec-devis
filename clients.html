@@ -73,6 +73,7 @@
     <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
     <div class="nav-section">Compte</div>
     <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+    <a href="corbeille.html" class="nav-item"><i class="ti ti-trash"></i> Corbeille</a>
     <div class="sidebar-bottom">
       <a href="reglages.html" class="sidebar-user">
         <div class="avatar">FF</div>
@@ -515,10 +516,10 @@ async function sauvegarderClient() {
 
 async function supprimerClient(id) {
   const c = await DB.getClientById(id);
-  if (!confirm(`Supprimer le client "${c?.nom}" ?`)) return;
-  await DB.deleteClient(id);
+  if (!confirm(`Êtes-vous sûr de vouloir supprimer le client "${c?.nom}" ?\n\nCette action le déplacera dans la corbeille et pourra être restaurée si nécessaire.`)) return;
+  await supprimerVersCorbeille(id, 'client');
   await renderClients();
-  toast('Client supprimé', 'info');
+  toast('Client mis dans la corbeille', 'info');
 }
 
 function nouveauDevisClient(id) {
