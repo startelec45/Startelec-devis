@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StarElec — Factures en lot</title>
+  <link rel="stylesheet" href="style.css?v=1.0.7" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    .lot-card {
+      background: var(--blanc);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+    .lot-card-header {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fafafa;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .lot-card-body { padding: 18px; }
+    .lot-table { width: 100%; border-collapse: collapse; }
+    .lot-table th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--texte-sec);
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .lot-table td {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .lot-table tr:last-child td { border-bottom: none; }
+    .lot-num-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+    .lot-num-badge.conflict {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+    }
+    .lot-input {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-family: inherit;
+      font-size: 12.5px;
+      background: #fff;
+      box-sizing: border-box;
+    }
+    .lot-input:focus { outline: none; border-color: var(--rouge); }
+    textarea.lot-input { resize: vertical; min-height: 36px; line-height: 1.4; }
+    .lot-range-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .lot-range-pill.conflict { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .lot-progress-wrap {
+      margin-top: 12px;
+      display: none;
+    }
+    .lot-progress-bar {
+      width: 100%;
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .lot-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--rouge);
+      transition: width 0.2s ease;
+    }
+    .lot-footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      background: #fafafa;
+    }
+    /* Styles du template PDF hors-écran (identiques à voir-facture.html) */
+    .pdf-render-host {
+      position: fixed;
+      left: -12000px;
+      top: 0;
+      width: 794px;
+      background: #fff;
+      z-index: -1;
+    }
+    .pdf-page {
+      background: #fff; width: 794px; margin: 0;
+      font-family: Helvetica, Arial, sans-serif; font-size: 11px; color: #1A1A1A;
+      padding: 0; overflow: hidden;
+    }
+    .pdf-header { display:flex; align-items:center; justify-content:space-between; padding:18px 20px; background:#fff; }
+    .pdf-header-logo img { height:50px; width:auto; }
+    .pdf-header-logo .logo-placeholder { font-size:20px; font-weight:700; color:#0F1820; letter-spacing:1px; }
+    .pdf-header-right { text-align:right; }
+    .pdf-titre { font-size:26px; font-weight:700; color:#0F1820; line-height:1; }
+    .pdf-num { font-size:11px; color:#666; margin-top:4px; }
+    .pdf-rouge-line { height:3px; background:#961414; }
+    .pdf-info-band { display:grid; grid-template-columns:repeat(4,1fr); background:#F2F2F2; border-bottom:1px solid #D0D0D0; }
+    .pdf-info-cell { padding:7px 10px; font-size:9px; border-right:1px solid #D0D0D0; }
+    .pdf-info-cell:last-child { border-right:none; }
+    .pdf-info-cell strong { display:block; color:#1A1A1A; font-size:9.5px; }
+    .pdf-parties { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:14px 20px; }
+    .pdf-partie { border:1px solid #D0D0D0; overflow:hidden; border-radius:4px; }
+    .pdf-partie-header { background:#4A4A4A; color:#fff; font-size:9px; font-weight:700; padding:5px 8px; border-bottom:2px solid #961414; text-transform:uppercase; letter-spacing:0.5px; }
+    .pdf-partie-body { padding:8px; background:#F2F2F2; font-size:10px; line-height:1.7; }
+    .pdf-partie-body strong { font-size:10.5px; }
+    .pdf-fiscal { padding:4px 20px; font-size:8.5px; color:#666; font-style:italic; }
+    .pdf-objet { margin:0 20px 10px; background:#F5E8E8; border:1px solid #D0D0D0; border-bottom:2px solid #961414; padding:6px 10px; font-size:10px; }
+    .pdf-table-wrap { padding:0 20px 14px; }
+    .pdf-table { width:100%; border-collapse:collapse; font-size:10px; }
+    .pdf-table thead th { background:#4A4A4A; color:#fff; padding:7px 8px; text-align:left; font-size:9.5px; font-weight:700; border-bottom:2px solid #961414; }
+    .pdf-table tbody tr:nth-child(odd) { background:#fff; }
+    .pdf-table tbody tr:nth-child(even) { background:#F2F2F2; }
+    .pdf-table tbody td { padding:6px 8px; border-bottom:1px solid #D0D0D0; vertical-align:top; }
+    .pdf-table .td-desc { font-size:9px; color:#666; margin-top:2px; white-space:pre-wrap; overflow-wrap:break-word; line-height:1.45; }
+    .pdf-totaux-wrap { display:flex; justify-content:flex-end; padding:0 20px 14px; gap:16px; align-items:start; }
+    .pdf-conditions { flex:1; font-size:9px; color:#444; line-height:1.6; }
+    .pdf-conditions strong { color:#961414; font-size:9.5px; }
+    .pdf-totaux { min-width:240px; border:1px solid #D0D0D0; overflow:hidden; }
+    .pdf-tot-row { display:flex; justify-content:space-between; padding:5px 10px; font-size:10px; border-bottom:1px solid #D0D0D0; }
+    .pdf-tot-row:last-child { border-bottom:none; }
+    .pdf-tot-row.final { background:#0F1820; color:#fff; font-weight:700; font-size:11px; border-top:2px solid #961414; }
+    .pdf-reglement { display:grid; grid-template-columns:1fr 1fr; margin:0 20px 14px; border:1px solid #D0D0D0; overflow:hidden; }
+    .pdf-reglement-cell { padding:8px 10px; font-size:9.5px; line-height:1.7; }
+    .pdf-reglement-cell:first-child { border-right:1px solid #D0D0D0; }
+    .pdf-reglement-header { background:#F2F2F2; font-weight:700; font-size:9px; padding:5px 10px; border-bottom:2px solid #961414; text-transform:uppercase; }
+    .pdf-footer-line { height:2px; background:#961414; margin:0 20px; }
+    .pdf-footer-text { padding:6px 20px 12px; font-size:7.5px; color:#666; text-align:center; }
+  </style>
+</head>
+<body>
+
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <a href="index.html" class="sidebar-logo">
+      <img src="assets/logo.png" alt="StarElec" onerror="this.style.display='none'" />
+      <div><span>StarElec</span><span class="logo-sub">Devis &amp; Factures</span></div>
+    </a>
+    <div class="nav-section">Principal</div>
+    <a href="index.html" class="nav-item"><i class="ti ti-layout-dashboard"></i> Dashboard</a>
+    <a href="devis.html" class="nav-item"><i class="ti ti-plus"></i> Nouveau devis</a>
+    <a href="clients.html" class="nav-item"><i class="ti ti-users"></i> Clients</a>
+    <div class="nav-section">Gestion</div>
+    <a href="liste.html" class="nav-item"><i class="ti ti-file-text"></i> Tous les devis</a>
+    <a href="factures.html" class="nav-item"><i class="ti ti-receipt"></i> Factures</a>
+    <a href="factures-lot.html" class="nav-item active"><i class="ti ti-files"></i> Factures multiples</a>
+    <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
+    <div class="nav-section">Compte</div>
+    <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
+    <div class="sidebar-bottom">
+      <a href="reglages.html" class="sidebar-user">
+        <div class="avatar" id="sidebar-avatar">SE</div>
+        <div>
+          <div class="sidebar-user-name" id="sidebar-nom">StarElec</div>
+          <div class="sidebar-user-role" id="sidebar-ville">Chargement...</div>
+        </div>
+      </a>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main-content">
+
+    <div class="topbar">
+      <div class="topbar-left">
+        <a href="factures.html" class="btn btn-ghost btn-sm"><i class="ti ti-arrow-left"></i> Retour</a>
+        <h1 class="topbar-title">Factures en lot</h1>
+      </div>
+      <div class="topbar-right">
+        <span class="lot-range-pill" id="lot-range-badge">F2027/001</span>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <!-- 1. PARAMÈTRES COMMUNS -->
+      <div class="lot-card" id="lot-form-section">
+        <div class="lot-card-header">
+          <span><i class="ti ti-building" style="color:var(--rouge);margin-right:6px"></i>1. Informations communes (identiques sur toutes les factures du lot)</span>
+          <span style="font-size:12px;font-weight:400;color:var(--texte-sec)">Sans TVA</span>
+        </div>
+        <div class="lot-card-body">
+
+          <div class="form-row cols-2" style="margin-bottom:14px">
+            <div class="form-group">
+              <label>Choisir un client existant <span style="font-weight:400;color:var(--texte-sec)">(optionnel — remplit automatiquement)</span></label>
+              <select class="form-control" id="lot-client-select" onchange="appliquerClientSelectionne(this.value)">
+                <option value="">— Sélectionner un client —</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Nom du client / Société <span class="required">*</span></label>
+              <input type="text" class="form-control" id="lot-client" placeholder="Ex : SARL Déco France" />
+            </div>
+          </div>
+
+          <div class="form-row cols-3" style="margin-bottom:14px">
+            <div class="form-group">
+              <label>Adresse</label>
+              <input type="text" class="form-control" id="lot-adresse" placeholder="N° et nom de rue" />
+            </div>
+            <div class="form-group">
+              <label>Code postal &amp; Ville</label>
+              <div style="display:grid;grid-template-columns:100px 1fr;gap:8px">
+                <input type="text" class="form-control" id="lot-cp" placeholder="45000" />
+                <input type="text" class="form-control" id="lot-ville" placeholder="Orléans" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Email / Téléphone</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <input type="email" class="form-control" id="lot-email" placeholder="email@client.fr" />
+                <input type="text" class="form-control" id="lot-tel" placeholder="06..." />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row cols-4" style="margin-bottom:14px">
+            <div class="form-group">
+              <label>N° de départ <span class="required">*</span></label>
+              <input type="text" class="form-control" id="lot-start-num" placeholder="Ex : F2027/001" oninput="rafraichirNumeros()" />
+            </div>
+            <div class="form-group">
+              <label>Date de facture <span class="required">*</span></label>
+              <input type="date" class="form-control" id="lot-date" onchange="majEcheanceAuto()" />
+            </div>
+            <div class="form-group">
+              <label>Date d'échéance</label>
+              <input type="date" class="form-control" id="lot-echeance" />
+            </div>
+            <div class="form-group">
+              <label>Mode de règlement</label>
+              <select class="form-control" id="lot-mode">
+                <option value="Virement bancaire">Virement bancaire</option>
+                <option value="Chèque">Chèque</option>
+                <option value="Espèces">Espèces</option>
+                <option value="CB">Carte bancaire</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row cols-2">
+            <div class="form-group">
+              <label>Régime fiscal (appliqué à toutes les factures du lot) <span class="required">*</span></label>
+              <select class="form-control" id="lot-regime-fiscal">
+                <option value="">— Sélectionner —</option>
+                <option value="Standard">Standard</option>
+                <option value="Sous-traitance">Sous-traitance (Autoliquidation)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Notes communes <span style="font-weight:400;color:var(--texte-sec)">(optionnel)</span></label>
+              <input type="text" class="form-control" id="lot-notes" placeholder="Ex : Merci de régler à réception..." />
+            </div>
+          </div>
+
+          <div id="lot-conflict-alert" style="display:none;margin-top:12px;padding:10px 12px;border-radius:var(--radius);background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px"></div>
+        </div>
+      </div>
+
+      <!-- 2. TABLEAU D'ÉDITION RAPIDE -->
+      <div class="lot-card" id="lot-rows-section">
+        <div class="lot-card-header">
+          <span><i class="ti ti-list-details" style="color:var(--rouge);margin-right:6px"></i>2. Liste des factures à créer (<span id="lot-count-head">0</span>)</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <input type="number" id="lot-bulk-qty" class="form-control" value="12" min="1" max="100" style="width:68px;padding:5px 8px;font-size:12px" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="ajouterPlusieursLignes()">
+              <i class="ti ti-playlist-add"></i> Ajouter X lignes
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="ajouterLigneLot()">
+              <i class="ti ti-plus"></i> Ajouter 1 ligne
+            </button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto">
+          <table class="lot-table">
+            <thead>
+              <tr>
+                <th style="width:125px">N° Facture</th>
+                <th style="width:145px">N° Bon de commande</th>
+                <th style="width:220px">Objet / Titre</th>
+                <th>Prestation (petite phrase)</th>
+                <th style="width:120px;text-align:right">Montant HT (€)</th>
+                <th style="width:74px;text-align:center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="lot-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="lot-footer-bar">
+          <div style="display:flex;align-items:center;gap:18px;font-size:13px">
+            <span>Factures : <strong id="lot-count">0</strong></span>
+            <span>Total HT du lot : <strong id="lot-total-ht" style="color:var(--rouge);font-size:15px">0,00 €</strong></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="viderLignes()">
+              <i class="ti ti-eraser"></i> Tout vider
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-creer-lot" onclick="creerLotFactures()">
+              <i class="ti ti-checks"></i> Créer les factures
+            </button>
+          </div>
+        </div>
+
+        <div class="lot-progress-wrap" id="lot-progress-wrap" style="padding:0 18px 16px">
+          <div style="font-size:12.5px;color:var(--texte-sec)" id="lot-progress-label">Préparation...</div>
+          <div class="lot-progress-bar"><div class="lot-progress-fill" id="lot-progress-fill"></div></div>
+        </div>
+      </div>
+
+      <!-- 3. RÉCAPITULATIF APRÈS CRÉATION + ZIP -->
+      <div class="lot-card" id="lot-result-section" style="display:none">
+        <div class="lot-card-header" style="background:#f0fdf4;border-bottom-color:#bbf7d0">
+          <span style="color:#166534"><i class="ti ti-circle-check" style="margin-right:6px"></i>Lot créé avec succès (<span id="res-count">0</span> factures enregistrées)</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-download-zip" onclick="telechargerZipLot()">
+              <i class="ti ti-file-zip"></i> Télécharger le ZIP des PDF
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="nouveauLot()">
+              <i class="ti ti-plus"></i> Nouveau lot
+            </button>
+            <a href="factures.html" class="btn btn-ghost btn-sm">
+              <i class="ti ti-receipt"></i> Voir toutes les factures
+            </a>
+          </div>
+        </div>
+        <div class="lot-card-body">
+          <div class="lot-progress-wrap" id="zip-progress-wrap" style="margin-top:0;margin-bottom:14px">
+            <div style="font-size:12.5px;color:var(--texte-sec)" id="zip-progress-label">Génération des PDF...</div>
+            <div class="lot-progress-bar"><div class="lot-progress-fill" id="zip-progress-fill"></div></div>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="lot-table">
+              <thead>
+                <tr>
+                  <th style="width:130px">N° Facture</th>
+                  <th style="width:150px">Bon de commande</th>
+                  <th>Objet</th>
+                  <th style="width:120px;text-align:right">Montant HT</th>
+                  <th style="width:100px;text-align:center">Aperçu</th>
+                </tr>
+              </thead>
+              <tbody id="res-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Conteneur hors-écran pour générer les PDF du ZIP -->
+<div class="pdf-render-host" id="pdf-render-host"></div>
+
+<div class="toast-container" id="toasts"></div>
+<div id="overlay" style="display:none;position:fixed;inset:0;z-index:199;" onclick="closeAllDropdowns()"></div>
+
+<script src="app.js?v=1.0.7"></script>
+<script>
+let clientsCache = [];
+let existingNums = new Set();
+let cfgFull = null;
+let lotRows = [];
+let createdFactures = [];
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const [clients, factures, cfg, nextNum] = await Promise.all([
+    DB.getClients(),
+    DB.getFactures(),
+    DB.getConfig(),
+    DB.getNextNumero('facture')
+  ]);
+
+  clientsCache = clients || [];
+  existingNums = new Set((factures || []).map(f => (f.numero || '').trim().toUpperCase()));
+  cfgFull = cfg || { entreprise: {}, devis: {} };
+
+  // Sidebar dynamique
+  const e = cfgFull.entreprise || {};
+  const nomEnt = e.nom || 'StarElec';
+  document.getElementById('sidebar-avatar').textContent = nomEnt.replace(/[^A-Z]/g, '').slice(0, 2) || nomEnt.slice(0, 2).toUpperCase();
+  document.getElementById('sidebar-nom').textContent = nomEnt;
+  document.getElementById('sidebar-ville').textContent = e.ville ? `${nomEnt} — ${e.ville}` : nomEnt;
+
+  // Clients dropdown
+  const selClient = document.getElementById('lot-client-select');
+  clientsCache.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    const label = c.societe || c.nom || 'Client';
+    opt.textContent = c.ville ? `${label} (${c.ville})` : label;
+    selClient.appendChild(opt);
+  });
+
+  // Numéro de départ & dates par défaut
+  document.getElementById('lot-start-num').value = nextNum || `F${new Date().getFullYear()}/001`;
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('lot-date').value = today;
+  majEcheanceAuto();
+
+  // Commencer avec 1 ligne prête
+  ajouterLigneLot();
+});
+
+function majEcheanceAuto() {
+  const dateVal = document.getElementById('lot-date').value;
+  if (!dateVal) return;
+  const d = new Date(dateVal + 'T12:00:00');
+  d.setDate(d.getDate() + 30);
+  document.getElementById('lot-echeance').value = d.toISOString().split('T')[0];
+}
+
+function appliquerClientSelectionne(clientId) {
+  if (!clientId) return;
+  const c = clientsCache.find(x => String(x.id) === String(clientId));
+  if (!c) return;
+  document.getElementById('lot-client').value = c.societe || c.nom || '';
+  document.getElementById('lot-adresse').value = c.adresse || '';
+  document.getElementById('lot-cp').value = c.cp || '';
+  document.getElementById('lot-ville').value = c.ville || '';
+  document.getElementById('lot-email').value = c.email || '';
+  document.getElementById('lot-tel').value = c.tel || '';
+}
+
+// Parse un numéro de départ ex: "F2027/001" -> { prefix: "F2027/", start: 1, pad: 3 }
+function parseStartNumero(raw) {
+  const str = (raw || '').trim();
+  const m = str.match(/^(.*?)(\d+)$/);
+  if (!m) return null;
+  return {
+    prefix: m[1],
+    start: parseInt(m[2], 10),
+    pad: m[2].length
+  };
+}
+
+function calculerNumeroLigne(index) {
+  const raw = document.getElementById('lot-start-num').value;
+  const parsed = parseStartNumero(raw);
+  if (!parsed) return (raw || '').trim() || `LOT-${index + 1}`;
+  return parsed.prefix + String(parsed.start + index).padStart(parsed.pad, '0');
+}
+
+function ajouterLigneLot(data = {}) {
+  lotRows.push({
+    id: genId(),
+    num_commande: data.num_commande || '',
+    objet: data.objet || '',
+    phrase: data.phrase || '',
+    montant: data.montant !== undefined ? data.montant : ''
+  });
+  renderLotRows();
+}
+
+function ajouterPlusieursLignes() {
+  const qty = Math.min(100, Math.max(1, parseInt(document.getElementById('lot-bulk-qty').value, 10) || 1));
+  for (let i = 0; i < qty; i++) {
+    lotRows.push({
+      id: genId(),
+      num_commande: '',
+      objet: '',
+      phrase: '',
+      montant: ''
+    });
+  }
+  renderLotRows();
+  toast(`${qty} ligne${qty > 1 ? 's' : ''} ajoutée${qty > 1 ? 's' : ''}`, 'info');
+}
+
+function dupliquerLigneLot(id) {
+  const idx = lotRows.findIndex(r => r.id === id);
+  if (idx === -1) return;
+  const src = lotRows[idx];
+  lotRows.splice(idx + 1, 0, {
+    id: genId(),
+    num_commande: '',
+    objet: src.objet,
+    phrase: src.phrase,
+    montant: src.montant
+  });
+  renderLotRows();
+}
+
+function supprimerLigneLot(id) {
+  lotRows = lotRows.filter(r => r.id !== id);
+  renderLotRows();
+}
+
+function viderLignes() {
+  if (!lotRows.length) return;
+  if (!confirm('Vider toutes les lignes du tableau ?')) return;
+  lotRows = [];
+  ajouterLigneLot();
+}
+
+function majChampLigne(id, field, val) {
+  const r = lotRows.find(x => x.id === id);
+  if (!r) return;
+  r[field] = val;
+  if (field === 'montant') {
+    majTotauxLot();
+  }
+}
+
+function renderLotRows() {
+  const tbody = document.getElementById('lot-tbody');
+  if (!lotRows.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--texte-sec)">Aucune ligne. Cliquez sur « Ajouter 1 ligne ».</td></tr>`;
+    rafraichirNumeros();
+    majTotauxLot();
+    return;
+  }
+
+  tbody.innerHTML = lotRows.map((r, i) => `
+    <tr>
+      <td>
+        <span class="lot-num-badge" id="lot-num-${r.id}">${escHtml(calculerNumeroLigne(i))}</span>
+      </td>
+      <td>
+        <input type="text" class="lot-input" placeholder="Ex : BC-2027-01"
+          value="${escHtml(r.num_commande)}"
+          oninput="majChampLigne('${r.id}', 'num_commande', this.value)" />
+      </td>
+      <td>
+        <input type="text" class="lot-input" placeholder="Ex : Déco Noël — Orléans"
+          value="${escHtml(r.objet)}"
+          oninput="majChampLigne('${r.id}', 'objet', this.value)" />
+      </td>
+      <td>
+        <textarea class="lot-input" rows="1" placeholder="Petite phrase de prestation..."
+          oninput="majChampLigne('${r.id}', 'phrase', this.value); autoResize(this)">${escHtml(r.phrase)}</textarea>
+      </td>
+      <td>
+        <input type="number" class="lot-input" style="text-align:right" placeholder="0.00" step="0.01" min="0"
+          value="${escHtml(String(r.montant ?? ''))}"
+          oninput="majChampLigne('${r.id}', 'montant', this.value)" />
+      </td>
+      <td style="text-align:center;white-space:nowrap">
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" title="Dupliquer la ligne" onclick="dupliquerLigneLot('${r.id}')">
+          <i class="ti ti-copy"></i>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" style="color:var(--rouge)" title="Supprimer" onclick="supprimerLigneLot('${r.id}')">
+          <i class="ti ti-trash"></i>
+        </button>
+      </td>
+    </tr>
+  `).join('');
+
+  tbody.querySelectorAll('textarea').forEach(autoResize);
+  rafraichirNumeros();
+  majTotauxLot();
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.max(36, el.scrollHeight) + 'px';
+}
+
+function rafraichirNumeros() {
+  const conflicts = [];
+  const generated = lotRows.map((r, i) => {
+    const num = calculerNumeroLigne(i);
+    const badge = document.getElementById(`lot-num-${r.id}`);
+    const isConflict = existingNums.has(num.toUpperCase());
+    if (isConflict) conflicts.push(num);
+    if (badge) {
+      badge.textContent = num;
+      badge.className = isConflict ? 'lot-num-badge conflict' : 'lot-num-badge';
+      badge.title = isConflict ? 'Ce numéro existe déjà dans vos factures !' : '';
+    }
+    return num;
+  });
+
+  const rangeBadge = document.getElementById('lot-range-badge');
+  if (generated.length === 0) {
+    rangeBadge.textContent = document.getElementById('lot-start-num').value || '—';
+  } else if (generated.length === 1) {
+    rangeBadge.textContent = generated[0];
+  } else {
+    rangeBadge.textContent = `${generated[0]} → ${generated[generated.length - 1]}`;
+  }
+  rangeBadge.className = conflicts.length ? 'lot-range-pill conflict' : 'lot-range-pill';
+
+  const alertEl = document.getElementById('lot-conflict-alert');
+  if (conflicts.length) {
+    alertEl.style.display = 'block';
+    alertEl.innerHTML = `<i class="ti ti-alert-triangle"></i> <strong>Attention :</strong> ${conflicts.length} numéro(s) existe(nt) déjà dans vos factures : <strong>${conflicts.slice(0, 6).map(escHtml).join(', ')}${conflicts.length > 6 ? '...' : ''}</strong>. Changez le « N° de départ » pour éviter un doublon.`;
+  } else {
+    alertEl.style.display = 'none';
+  }
+}
+
+function majTotauxLot() {
+  const total = lotRows.reduce((s, r) => s + (parseFloat(String(r.montant).replace(',', '.')) || 0), 0);
+  document.getElementById('lot-count').textContent = lotRows.length;
+  document.getElementById('lot-count-head').textContent = lotRows.length;
+  document.getElementById('lot-total-ht').textContent = fmt(Math.round(total * 100) / 100);
+  const btn = document.getElementById('btn-creer-lot');
+  if (btn) btn.innerHTML = `<i class="ti ti-checks"></i> Créer ${lotRows.length > 1 ? `les ${lotRows.length} factures` : 'la facture'}`;
+}
+
+async function creerLotFactures() {
+  const client = document.getElementById('lot-client').value.trim();
+  const date = document.getElementById('lot-date').value;
+  const echeance = document.getElementById('lot-echeance').value || null;
+  const mode = document.getElementById('lot-mode').value;
+  const regime = document.getElementById('lot-regime-fiscal').value;
+  const startRaw = document.getElementById('lot-start-num').value.trim();
+
+  if (!client) { toast('Veuillez renseigner le nom du client / société', 'error'); return; }
+  if (!startRaw || !parseStartNumero(startRaw)) {
+    toast('Le N° de départ doit finir par des chiffres (ex : F2027/001)', 'error'); return;
+  }
+  if (!date) { toast('Veuillez renseigner la date de facture', 'error'); return; }
+  if (!regime) { toast('Veuillez sélectionner le régime fiscal (Standard ou Sous-traitance)', 'error'); return; }
+  if (!lotRows.length) { toast('Ajoutez au moins une ligne', 'error'); return; }
+
+  // Vérifier les conflits de numéros
+  const conflicts = lotRows.map((_, i) => calculerNumeroLigne(i)).filter(n => existingNums.has(n.toUpperCase()));
+  if (conflicts.length) {
+    toast(`Doublon détecté sur : ${conflicts[0]}. Modifiez le N° de départ.`, 'error');
+    return;
+  }
+
+  // Vérifier le contenu des lignes
+  for (let i = 0; i < lotRows.length; i++) {
+    const r = lotRows[i];
+    const montant = parseFloat(String(r.montant).replace(',', '.'));
+    if (!(r.objet || '').trim() && !(r.phrase || '').trim()) {
+      toast(`Ligne ${i + 1} : remplissez au moins l'objet ou la petite phrase`, 'error');
+      return;
+    }
+    if (isNaN(montant) || montant <= 0) {
+      toast(`Ligne ${i + 1} : veuillez saisir un montant HT supérieur à 0`, 'error');
+      return;
+    }
+  }
+
+  const notesBase = document.getElementById('lot-notes').value.trim();
+  const notes = regime === 'Sous-traitance'
+    ? (notesBase ? notesBase + '\n' : '') + '[[REGIME:SOUS_TRAITANCE]]'
+    : notesBase;
+
+  const clientAdresse = [
+    document.getElementById('lot-adresse').value.trim(),
+    [document.getElementById('lot-cp').value.trim(), document.getElementById('lot-ville').value.trim()].filter(Boolean).join(' ')
+  ].filter(Boolean).join('\n');
+  const clientEmail = document.getElementById('lot-email').value.trim();
+  const clientTel = document.getElementById('lot-tel').value.trim();
+
+  const btn = document.getElementById('btn-creer-lot');
+  const progWrap = document.getElementById('lot-progress-wrap');
+  const progFill = document.getElementById('lot-progress-fill');
+  const progLabel = document.getElementById('lot-progress-label');
+
+  btn.disabled = true;
+  progWrap.style.display = 'block';
+  createdFactures = [];
+
+  try {
+    for (let i = 0; i < lotRows.length; i++) {
+      const r = lotRows[i];
+      const numero = calculerNumeroLigne(i);
+      const montant = Math.round((parseFloat(String(r.montant).replace(',', '.')) || 0) * 100) / 100;
+      const objet = (r.objet || '').trim();
+      const phrase = (r.phrase || '').trim() || objet;
+
+      progLabel.textContent = `Enregistrement de la facture ${i + 1} / ${lotRows.length} (${numero})...`;
+      progFill.style.width = Math.round(((i) / lotRows.length) * 100) + '%';
+
+      const payload = {
+        type: 'Facture',
+        numero,
+        date,
+        date_echeance: echeance,
+        devis_id: null,
+        devis_numero: null,
+        client,
+        client_adresse: clientAdresse,
+        client_email: clientEmail,
+        client_tel: clientTel,
+        objet,
+        num_commande: (r.num_commande || '').trim() || null,
+        mode_reglement: mode,
+        notes,
+        lignes: [{
+          id: genId(),
+          type: 'produit',
+          designation: phrase,
+          description: '',
+          qte: 1,
+          unite: 'forfait',
+          pu: montant,
+          tva: 0,
+          total: montant
+        }],
+        montant_ht: montant,
+        montant: montant,
+        montant_ttc: montant,
+        statut: 'Créé'
+      };
+
+      const saved = await DB.addFacture(payload);
+      createdFactures.push(saved);
+      existingNums.add(numero.toUpperCase());
+    }
+
+    progFill.style.width = '100%';
+    progLabel.textContent = `Terminé ! ${createdFactures.length} factures créées.`;
+    afficherResultatLot();
+    toast(`${createdFactures.length} factures créées avec succès !`, 'success');
+  } catch (err) {
+    console.error('Erreur création lot:', err);
+    toast('Erreur lors de la création : ' + (err.message || err), 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function afficherResultatLot() {
+  document.getElementById('lot-form-section').style.display = 'none';
+  document.getElementById('lot-rows-section').style.display = 'none';
+  document.getElementById('lot-result-section').style.display = 'block';
+  document.getElementById('res-count').textContent = createdFactures.length;
+
+  document.getElementById('res-tbody').innerHTML = createdFactures.map(f => `
+    <tr>
+      <td><span class="lot-num-badge">${escHtml(f.numero || '')}</span></td>
+      <td>${escHtml(f.num_commande || '—')}</td>
+      <td>${escHtml(f.objet || '—')}</td>
+      <td style="text-align:right;font-weight:600">${fmt(f.montant_ht || f.montant || 0)}</td>
+      <td style="text-align:center">
+        <a href="voir-facture.html?id=${encodeURIComponent(f.id)}" target="_blank" class="btn btn-ghost btn-sm">
+          <i class="ti ti-eye"></i> Voir
+        </a>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function nouveauLot() {
+  const nextNum = await DB.getNextNumero('facture');
+  document.getElementById('lot-start-num').value = nextNum;
+  document.getElementById('lot-result-section').style.display = 'none';
+  document.getElementById('lot-form-section').style.display = 'block';
+  document.getElementById('lot-rows-section').style.display = 'block';
+  document.getElementById('lot-progress-wrap').style.display = 'none';
+  lotRows = [];
+  ajouterLigneLot();
+}
+
+function buildFacturePdfHTML(f) {
+  const e = cfgFull?.entreprise || {};
+  let regime = 'Standard';
+  if (f.notes && f.notes.includes('[[REGIME:SOUS_TRAITANCE]]')) {
+    regime = 'Sous-traitance';
+  }
+  const tva_msg = regime === 'Sous-traitance' && e.tva_msg_st
+    ? e.tva_msg_st
+    : (e.tva_msg || 'TVA non applicable, art. 293B du CGI');
+
+  const total_ht = parseFloat(f.montant_ht || f.montant || 0);
+  const clientAdresse = [
+    escHtml(f.client_adresse || '').replace(/\r?\n/g, '<br/>'),
+    (f.client_cp || f.client_ville) ? escHtml(`${f.client_cp || ''} ${f.client_ville || ''}`.trim()) : ''
+  ].filter(Boolean).join('<br/>');
+
+  const lignesHTML = (f.lignes || []).map((l, i) => `
+    <tr>
+      <td style="width:28px;text-align:center;color:#888">${i + 1}</td>
+      <td>
+        <strong>${escHtml(l.designation || '')}</strong>
+        ${l.description ? `<div class="td-desc">${escHtml(l.description).replace(/\r?\n/g, '<br>')}</div>` : ''}
+      </td>
+      <td style="text-align:center;width:50px">${l.qte ?? 1}</td>
+      <td style="text-align:right;width:55px">${escHtml(l.unite || 'forfait')}</td>
+      <td style="text-align:right;width:85px">${fmt(l.pu || 0)}</td>
+      <td style="text-align:right;width:95px;font-weight:600">${fmt(l.total || 0)}</td>
+    </tr>
+  `).join('');
+
+  const cleanNotes = (f.notes || '').replace('[[REGIME:SOUS_TRAITANCE]]', '').trim();
+
+  return `
+    <div class="pdf-page">
+      <div class="pdf-header">
+        <div class="pdf-header-logo">
+          <img src="assets/logo.png" alt="${escHtml(e.nom || 'StarElec')}"
+               onerror="this.outerHTML='<div class=\\'logo-placeholder\\'>${escHtml(e.nom || 'StarElec')}</div>'" />
+        </div>
+        <div class="pdf-header-right">
+          <div class="pdf-titre">FACTURE</div>
+          <div class="pdf-num">N° ${escHtml(f.numero || '')}</div>
+        </div>
+      </div>
+      <div class="pdf-rouge-line"></div>
+
+      <div class="pdf-info-band" style="grid-template-columns: repeat(${f.num_commande ? 5 : 4}, 1fr)">
+        <div class="pdf-info-cell">
+          <span style="color:#666">Date :</span>
+          <strong>${fmtDate(f.date || f.created_at)}</strong>
+        </div>
+        <div class="pdf-info-cell">
+          <span style="color:#666">Échéance :</span>
+          <strong>${f.date_echeance ? fmtDate(f.date_echeance) : '—'}</strong>
+        </div>
+        <div class="pdf-info-cell">
+          <span style="color:#666">Règlement :</span>
+          <strong>${escHtml(f.mode_reglement || 'Virement bancaire')}</strong>
+        </div>
+        <div class="pdf-info-cell">
+          <span style="color:#666">Devis lié :</span>
+          <strong>${escHtml(f.devis_numero || '—')}</strong>
+        </div>
+        ${f.num_commande ? `
+        <div class="pdf-info-cell">
+          <span style="color:#666">N° Bon commande :</span>
+          <strong>${escHtml(f.num_commande)}</strong>
+        </div>` : ''}
+      </div>
+
+      <div class="pdf-parties">
+        <div class="pdf-partie">
+          <div class="pdf-partie-header">Vendeur</div>
+          <div class="pdf-partie-body">
+            <strong>${escHtml(e.nom || '')}</strong><br/>
+            ${escHtml(e.adresse || '')}<br/>
+            ${escHtml(e.cp || '')} ${escHtml(e.ville || '')}, ${escHtml(e.pays || 'France')}<br/>
+            ${e.siret ? `SIRET ${escHtml(e.siret)}` : ''}
+          </div>
+        </div>
+        <div class="pdf-partie">
+          <div class="pdf-partie-header">Client</div>
+          <div class="pdf-partie-body">
+            <strong>${escHtml(f.client || '')}</strong><br/>
+            ${clientAdresse ? clientAdresse + '<br/>' : ''}
+            ${f.client_email ? escHtml(f.client_email) + '<br/>' : ''}
+            ${f.client_tel ? escHtml(f.client_tel) : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="pdf-fiscal">${escHtml(tva_msg)}</div>
+
+      ${f.objet ? `<div class="pdf-objet"><strong>Objet :</strong> ${escHtml(f.objet)}</div>` : ''}
+
+      <div class="pdf-table-wrap">
+        <table class="pdf-table">
+          <thead>
+            <tr>
+              <th style="width:28px">N°</th>
+              <th>DÉSIGNATION</th>
+              <th style="width:50px;text-align:center">QTÉ</th>
+              <th style="width:55px;text-align:right">UNITÉ</th>
+              <th style="width:85px;text-align:right">PU HT (€)</th>
+              <th style="width:95px;text-align:right">TOTAL HT (€)</th>
+            </tr>
+          </thead>
+          <tbody>${lignesHTML}</tbody>
+        </table>
+      </div>
+
+      <div class="pdf-totaux-wrap">
+        <div class="pdf-conditions">
+          ${cleanNotes ? `<strong>Notes / Conditions :</strong><br/>${escHtml(cleanNotes).replace(/\n/g, '<br/>')}` : ''}
+        </div>
+        <div class="pdf-totaux">
+          <div class="pdf-tot-row">
+            <label>Total HT</label>
+            <span>${fmt(total_ht)}</span>
+          </div>
+          <div class="pdf-tot-row final">
+            <label>TOTAL À PAYER</label>
+            <span>${fmt(total_ht)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pdf-reglement">
+        <div>
+          <div class="pdf-reglement-header">Modalités de règlement</div>
+          <div class="pdf-reglement-cell">
+            Mode : ${escHtml(f.mode_reglement || 'Virement bancaire')}<br/>
+            Échéance : ${f.date_echeance ? fmtDate(f.date_echeance) : '—'}<br/>
+            Merci d'indiquer le n° de facture en référence.
+          </div>
+        </div>
+        <div>
+          <div class="pdf-reglement-header">Coordonnées bancaires</div>
+          <div class="pdf-reglement-cell">
+            ${e.banque ? `Banque : ${escHtml(e.banque)}<br/>` : ''}
+            ${e.bic ? `BIC : ${escHtml(e.bic)}<br/>` : ''}
+            ${e.iban ? `IBAN : ${escHtml(e.iban)}` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="pdf-footer-line"></div>
+      <div class="pdf-footer-text">
+        ${escHtml(e.nom || '')} — ${escHtml(e.adresse || '')}, ${escHtml(e.cp || '')} ${escHtml(e.ville || '')}
+        ${e.siret ? ` — SIRET ${escHtml(e.siret)}` : ''}
+        ${e.email ? ` — ${escHtml(e.email)}` : ''}
+        ${e.tel ? ` — ${escHtml(e.tel)}` : ''}
+        — ${escHtml(tva_msg)}
+      </div>
+    </div>
+  `;
+}
+
+async function telechargerZipLot() {
+  if (!createdFactures.length) return;
+  if (typeof JSZip === 'undefined' || typeof html2pdf === 'undefined') {
+    toast('Librairies PDF/ZIP non chargées, vérifiez votre connexion Internet.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-download-zip');
+  const progWrap = document.getElementById('zip-progress-wrap');
+  const progFill = document.getElementById('zip-progress-fill');
+  const progLabel = document.getElementById('zip-progress-label');
+  const host = document.getElementById('pdf-render-host');
+
+  btn.disabled = true;
+  progWrap.style.display = 'block';
+
+  try {
+    const zip = new JSZip();
+
+    for (let i = 0; i < createdFactures.length; i++) {
+      const f = createdFactures[i];
+      const safeNum = (f.numero || `facture-${i + 1}`).replace(/[\/\\:*?"<>|]/g, '-');
+      progLabel.textContent = `Génération du PDF ${i + 1} / ${createdFactures.length} (${safeNum}.pdf)...`;
+      progFill.style.width = Math.round((i / createdFactures.length) * 100) + '%';
+
+      host.innerHTML = buildFacturePdfHTML(f);
+      const el = host.querySelector('.pdf-page');
+
+      // Attendre un instant le rendu du logo/DOM
+      await new Promise(r => setTimeout(r, 80));
+
+      const opt = {
+        margin: [0, 0, 0, 0],
+        filename: `${safeNum}.pdf`,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+      };
+
+      const pdfBlob = await html2pdf().set(opt).from(el).outputPdf('blob');
+      zip.file(`${safeNum}.pdf`, pdfBlob);
+    }
+
+    host.innerHTML = '';
+    progLabel.textContent = 'Création de l’archive ZIP...';
+    progFill.style.width = '95%';
+
+    const first = (createdFactures[0]?.numero || 'lot').replace(/[\/\\:*?"<>|]/g, '-');
+    const last = (createdFactures[createdFactures.length - 1]?.numero || '').replace(/[\/\\:*?"<>|]/g, '-');
+    const zipName = createdFactures.length > 1 ? `Factures_${first}_a_${last}.zip` : `Facture_${first}.zip`;
+
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = zipName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    progFill.style.width = '100%';
+    progLabel.textContent = `ZIP téléchargé : ${zipName}`;
+    toast(`Archive ZIP téléchargée (${createdFactures.length} PDF) !`, 'success');
+  } catch (err) {
+    console.error('Erreur génération ZIP:', err);
+    toast('Erreur lors de la génération du ZIP : ' + (err.message || err), 'error');
+  } finally {
+    host.innerHTML = '';
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>

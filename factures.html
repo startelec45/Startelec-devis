@@ -25,6 +25,7 @@
     <div class="nav-section">Gestion</div>
     <a href="liste.html" class="nav-item"><i class="ti ti-file-text"></i> Tous les devis</a>
     <a href="factures.html" class="nav-item active"><i class="ti ti-receipt"></i> Factures</a>
+    <a href="factures-lot.html" class="nav-item"><i class="ti ti-files"></i> Factures multiples</a>
     <a href="catalogue.html" class="nav-item"><i class="ti ti-list-check"></i> Catalogue</a>
     <div class="nav-section">Compte</div>
     <a href="reglages.html" class="nav-item"><i class="ti ti-settings"></i> Réglages</a>
@@ -53,6 +54,9 @@
           <input type="text" class="search-input" id="search-fact"
             placeholder="Rechercher..." oninput="renderFactures()" />
         </div>
+        <a href="factures-lot.html" class="btn btn-secondary">
+          <i class="ti ti-files"></i> Factures en lot
+        </a>
         <!-- Bouton principal avec dropdown -->
         <div class="dropdown">
           <button class="btn btn-primary" onclick="toggleDropdown(this)">
@@ -67,6 +71,10 @@
             </div>
             <div class="dropdown-item" onclick="nouvelleFacture('Avoir')">
               <i class="ti ti-receipt-refund"></i> Avoir
+            </div>
+            <div class="dropdown-separator"></div>
+            <div class="dropdown-item" onclick="window.location.href='factures-lot.html'">
+              <i class="ti ti-files"></i> Factures en lot (ZIP)
             </div>
             <div class="dropdown-separator"></div>
             <div class="dropdown-item" style="color:var(--texte-sec);font-size:12px;cursor:default">
